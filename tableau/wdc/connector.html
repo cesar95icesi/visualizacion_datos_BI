@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WDC — PIB per cápita Latinoamérica</title>
+
+    <!-- Tableau Web Data Connector SDK v2.3 -->
+    <script src="https://connectors.tableau.com/libs/tableauwdc-2.3.latest.js" type="text/javascript"></script>
+
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+
+        body {
+            font-family: "Segoe UI", Arial, sans-serif;
+            background: #f5f7fa;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .card {
+            background: white;
+            border-radius: 8px;
+            box-shadow: 0 2px 12px rgba(0,0,0,0.12);
+            padding: 32px;
+            max-width: 520px;
+            width: 100%;
+        }
+
+        .logo {
+            font-size: 13px;
+            color: #888;
+            margin-bottom: 6px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        h1 {
+            font-size: 20px;
+            color: #1a2e4a;
+            margin-bottom: 6px;
+        }
+
+        .subtitle {
+            font-size: 13px;
+            color: #666;
+            margin-bottom: 24px;
+        }
+
+        .info-box {
+            background: #eef4fb;
+            border-left: 3px solid #1f77b4;
+            padding: 12px 14px;
+            border-radius: 4px;
+            font-size: 13px;
+            color: #444;
+            margin-bottom: 20px;
+            line-height: 1.6;
+        }
+
+        label {
+            display: block;
+            font-size: 13px;
+            font-weight: 600;
+            color: #333;
+            margin-bottom: 6px;
+        }
+
+        input[type="text"] {
+            width: 100%;
+            padding: 10px 12px;
+            border: 1px solid #ccc;
+            border-radius: 5px;
+            font-size: 14px;
+            color: #222;
+            outline: none;
+            transition: border-color 0.2s;
+        }
+
+        input[type="text"]:focus {
+            border-color: #1f77b4;
+            box-shadow: 0 0 0 2px rgba(31,119,180,0.15);
+        }
+
+        button {
+            width: 100%;
+            margin-top: 16px;
+            padding: 12px;
+            background: #1f77b4;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            font-size: 15px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+
+        button:hover { background: #155a8a; }
+        button:disabled { background: #9bb8d0; cursor: not-allowed; }
+
+        #estado {
+            margin-top: 12px;
+            font-size: 13px;
+            min-height: 18px;
+        }
+
+        .estado-ok    { color: #2e7d32; }
+        .estado-error { color: #c62828; }
+        .estado-info  { color: #666; }
+
+        .schema-info {
+            margin-top: 24px;
+            border-top: 1px solid #eee;
+            padding-top: 16px;
+        }
+
+        .schema-info h3 {
+            font-size: 13px;
+            color: #555;
+            margin-bottom: 8px;
+            font-weight: 600;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 12px;
+        }
+
+        th {
+            background: #f0f4f8;
+            text-align: left;
+            padding: 6px 8px;
+            color: #444;
+        }
+
+        td {
+            padding: 5px 8px;
+            border-bottom: 1px solid #f0f0f0;
+            color: #333;
+        }
+    </style>
+</head>
+<body>
+
+<div class="card">
+    <div class="logo">Tableau Web Data Connector</div>
+    <h1>PIB per cápita — Latinoamérica</h1>
+    <p class="subtitle">Fuente: Banco Mundial · 11 países · 2000–2022</p>
+
+    <div class="info-box">
+        <strong>Antes de conectar:</strong> asegúrate de que tu API Flask
+        está corriendo. Puedes verificarlo abriendo
+        <a href="http://localhost:5000" target="_blank">http://localhost:5000</a>
+        en el navegador.
+    </div>
+
+    <label for="api-url">URL base de la API Flask:</label>
+    <input type="text" id="api-url" value="http://localhost:5000"
+           placeholder="http://localhost:5000">
+
+    <button id="btn-conectar">Conectar a Tableau</button>
+    <p id="estado" class="estado-info"></p>
+
+    <div class="schema-info">
+        <h3>Columnas que Tableau recibirá:</h3>
+        <table>
+            <tr><th>Campo</th><th>Alias</th><th>Tipo</th></tr>
+            <tr><td>iso</td><td>Código ISO</td><td>String</td></tr>
+            <tr><td>pais</td><td>País</td><td>String</td></tr>
+            <tr><td>region</td><td>Región</td><td>String</td></tr>
+            <tr><td>latitud</td><td>Latitud</td><td>Float</td></tr>
+            <tr><td>longitud</td><td>Longitud</td><td>Float</td></tr>
+            <tr><td>anio</td><td>Año</td><td>Int</td></tr>
+            <tr><td>pib_per_capita</td><td>PIB per cápita (USD)</td><td>Float</td></tr>
+        </table>
+    </div>
+</div>
+
+<script type="text/javascript">
+
+    // ─────────────────────────────────────────────────────────────────── //
+    //  Definición del conector
+    // ─────────────────────────────────────────────────────────────────── //
+
+    var miConector = tableau.makeConnector();
+
+    /**
+     * getSchema: le dice a Tableau cuántas tablas recibirá y qué columnas
+     * tiene cada una. Se llama una sola vez al inicio de la conexión.
+     */
+    miConector.getSchema = function(schemaCallback) {
+        var columnas = [
+            {
+                id:       "iso",
+                alias:    "Código ISO",
+                dataType: tableau.dataTypeEnum.string
+            },
+            {
+                id:       "pais",
+                alias:    "País",
+                dataType: tableau.dataTypeEnum.string
+            },
+            {
+                id:       "region",
+                alias:    "Región",
+                dataType: tableau.dataTypeEnum.string
+            },
+            {
+                id:       "latitud",
+                alias:    "Latitud",
+                dataType: tableau.dataTypeEnum.float,
+                columnRole: "dimension"
+            },
+            {
+                id:       "longitud",
+                alias:    "Longitud",
+                dataType: tableau.dataTypeEnum.float,
+                columnRole: "dimension"
+            },
+            {
+                id:       "anio",
+                alias:    "Año",
+                dataType: tableau.dataTypeEnum.int
+            },
+            {
+                id:       "pib_per_capita",
+                alias:    "PIB per cápita (USD corrientes)",
+                dataType: tableau.dataTypeEnum.float
+            }
+        ];
+
+        var tablaSchema = {
+            id:      "pib_latam",
+            alias:   "PIB per cápita Latinoamérica — Banco Mundial",
+            columns: columnas
+        };
+
+        schemaCallback([tablaSchema]);
+    };
+
+    /**
+     * getData: descarga el CSV desde la API Flask y lo convierte en filas
+     * para Tableau. Se llama cada vez que Tableau actualiza los datos.
+     */
+    miConector.getData = function(table, doneCallback) {
+        var config = JSON.parse(tableau.connectionData);
+        var csvUrl = config.apiUrl.replace(/\/$/, "") + "/api/datos-csv";
+
+        fetch(csvUrl)
+            .then(function(respuesta) {
+                if (!respuesta.ok) {
+                    throw new Error("HTTP " + respuesta.status + " — " + respuesta.statusText);
+                }
+                return respuesta.text();
+            })
+            .then(function(csvTexto) {
+                var lineas = csvTexto.trim().split("\n");
+                var filas  = [];
+
+                // Encabezado esperado: iso,pais,region,latitud,longitud,anio,pib_per_capita
+                // Resolvemos índices por nombre para tolerar variaciones de orden.
+                var encabezados = parsearLineaCSV(lineas[0]).map(function(h) { return h.trim(); });
+                var idx = {
+                    iso:            encabezados.indexOf("iso"),
+                    pais:           encabezados.indexOf("pais"),
+                    region:         encabezados.indexOf("region"),
+                    latitud:        encabezados.indexOf("latitud"),
+                    longitud:       encabezados.indexOf("longitud"),
+                    anio:           encabezados.indexOf("anio"),
+                    pib_per_capita: encabezados.indexOf("pib_per_capita")
+                };
+
+                for (var i = 1; i < lineas.length; i++) {
+                    var partes = parsearLineaCSV(lineas[i]);
+                    if (partes.length < encabezados.length) continue;
+
+                    var anio     = parseInt(partes[idx.anio].trim(), 10);
+                    var pibValue = parseFloat(partes[idx.pib_per_capita].trim());
+                    var lat      = idx.latitud  >= 0 ? parseFloat(partes[idx.latitud].trim())  : NaN;
+                    var lon      = idx.longitud >= 0 ? parseFloat(partes[idx.longitud].trim()) : NaN;
+
+                    if (isNaN(anio) || isNaN(pibValue)) continue;
+
+                    filas.push({
+                        iso:            partes[idx.iso].trim(),
+                        pais:           partes[idx.pais].trim(),
+                        region:         partes[idx.region].trim(),
+                        latitud:        isNaN(lat) ? null : lat,
+                        longitud:       isNaN(lon) ? null : lon,
+                        anio:           anio,
+                        pib_per_capita: pibValue
+                    });
+                }
+
+                table.appendRows(filas);
+                doneCallback();
+            })
+            .catch(function(error) {
+                var msg = (error && error.message) ? error.message : "Failed to fetch";
+                tableau.abortWithError(
+                    "No se pudo obtener datos de la API Flask.\n" +
+                    "URL intentada: " + csvUrl + "\n" +
+                    "Error: " + msg
+                );
+            });
+    };
+
+    /**
+     * Parsea una línea CSV respetando campos entre comillas dobles.
+     * Suficiente para el formato que genera pandas to_csv().
+     */
+    function parsearLineaCSV(linea) {
+        var resultado = [];
+        var campo     = "";
+        var enComillas = false;
+
+        for (var i = 0; i < linea.length; i++) {
+            var c = linea[i];
+            if (c === '"') {
+                enComillas = !enComillas;
+            } else if (c === "," && !enComillas) {
+                resultado.push(campo);
+                campo = "";
+            } else {
+                campo += c;
+            }
+        }
+        resultado.push(campo); // último campo
+        return resultado;
+    }
+
+    tableau.registerConnector(miConector);
+
+    // ─────────────────────────────────────────────────────────────────── //
+    //  Interfaz de usuario
+    // ─────────────────────────────────────────────────────────────────── //
+
+    document.getElementById("btn-conectar").addEventListener("click", function() {
+        var boton  = document.getElementById("btn-conectar");
+        var estado = document.getElementById("estado");
+        var apiUrl = document.getElementById("api-url").value.trim();
+
+        if (!apiUrl) {
+            estado.textContent = "Ingresa la URL de la API antes de continuar.";
+            estado.className   = "estado-error";
+            return;
+        }
+
+        boton.disabled   = true;
+        boton.textContent = "Verificando conexión...";
+        estado.textContent = "";
+        estado.className   = "estado-info";
+
+        // Advertir si el archivo se abrió como file:// (CORS bloqueará el fetch)
+        if (window.location.protocol === "file:") {
+            estado.innerHTML = "<strong>Error de protocolo:</strong> este archivo está abierto como " +
+                "<code>file://</code>. Debe servirse desde un servidor local.<br>" +
+                "Ejecuta en la carpeta <code>wdc/</code>: " +
+                "<code>python -m http.server 8080</code> " +
+                "y abre <code>http://localhost:8080/connector.html</code>";
+            estado.className  = "estado-error";
+            boton.disabled    = false;
+            boton.textContent = "Conectar a Tableau";
+            return;
+        }
+
+        // Verificamos que la API responda antes de lanzar Tableau
+        fetch(apiUrl.replace(/\/$/, "") + "/api/kpis")
+            .then(function(r) {
+                if (!r.ok) throw new Error("La API respondió con estado HTTP " + r.status);
+                return r.json();
+            })
+            .then(function(json) {
+                if (json.status !== "ok") throw new Error("La API devolvió status: " + json.status);
+
+                estado.textContent = "Conexión exitosa. Iniciando Tableau...";
+                estado.className   = "estado-ok";
+
+                tableau.connectionData = JSON.stringify({ apiUrl: apiUrl });
+                tableau.connectionName = "PIB per cápita LATAM — Banco Mundial";
+                tableau.submit();
+            })
+            .catch(function(err) {
+                var msg = (err && err.message) ? err.message : "Failed to fetch";
+                var hint = (msg.indexOf("fetch") !== -1 || msg.indexOf("network") !== -1)
+                    ? " — posible causa: CORS bloqueado o Flask no está corriendo."
+                    : "";
+                estado.textContent = "Error: " + msg + hint +
+                    " Verifica que Flask corre en " + apiUrl + ".";
+                estado.className   = "estado-error";
+                boton.disabled     = false;
+                boton.textContent  = "Conectar a Tableau";
+            });
+    });
+
+</script>
+</body>
+</html>
